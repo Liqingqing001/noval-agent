@@ -1,3 +1,4 @@
+import { bookPrompt, taskScope } from "./bookPrompts";
 import type { Chapter, Character, Foreshadowing, Message, Novel, PlotCard, WorldSetting } from '../types';
 import type { ChatMessage } from '../services/modelService';
 import { estimateChatTokens, estimateTextTokens } from './modelUsage';
@@ -150,9 +151,10 @@ export function buildChatContext(input: ChatContextInput): ChatContextResult {
     `【作品信息】\n书名：${input.novel.title}\n题材：${input.novel.genre || '未设置'}\n简介：${input.novel.summary || '未设置'}\n状态：${input.novel.status === 'completed' ? '已完成' : input.novel.status === 'writing' ? '创作中' : '草稿'}`,
     `【创作进度参考】\n已保存 ${chapters.length} 章、${characters.length} 位人物、${worlds.length} 项世界观、${plots.filter(row => row.type === 'chapter').length} 项章节大纲。${plots.some(row => row.type === 'chapter' && row.summary.trim()) ? '已有情节概要，可按本次需求创作或讨论。' : '大纲尚未完善；可建议补充，但用户已明确要求的试写、片段或修改可直接处理。'}`,
   ];
-  if (input.novel.agentPrompt?.trim()) parts.push(`【本书常用要求】\n${input.novel.agentPrompt}\n本次用户提出更具体或不同的要求时，以本次需求为准。`);
+  const preferences = bookPrompt(input.novel.agentPrompt, taskScope(input.request, input.reviewOnly || !!input.reviewCount));
+  if (preferences?.trim()) parts.push(`【本书常用要求】\n${preferences}\n本次用户提出更具体或不同的要求时，以本次需求为准。`);
   const modelHistory: ChatMessage[] = [];
-  const requirement = input.reviewOnly ? '' : writingRequirement(input.request, input.novel.agentPrompt);
+  const requirement = input.reviewOnly ? '' : writingRequirement(input.request, preferences);
   const footer = () => `【本次资料范围】\n${selected.length ? `已附完整正文：${labelList(ordered(selected))}。` : '没有附加章节正文。'}未附章节正文不代表已经阅读。${omitted.length ? `本次未完整带入：${omitted.join('；')}。` : ''}\n\n【用户的问题】\n${input.request}${requirement}`;
   const messages = (): ChatMessage[] => [{ role: 'system', content: input.systemPrompt }, ...modelHistory, { role: 'user', content: `${parts.join('\n\n')}\n\n${ordered(selected).map(chapter => `【已保存章节正文：${chapterLabel(chapter)}】\n${bodies.get(chapter.id) || ''}`).join('\n\n')}\n\n${footer()}` }];
   const tokenCount = () => estimateChatTokens(messages());

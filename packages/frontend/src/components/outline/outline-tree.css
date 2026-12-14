@@ -1,0 +1,21 @@
+.outline-canvas {
+  background-image: radial-gradient(color-mix(in srgb, currentColor 12%, transparent) 1px, transparent 1px);
+  background-size: 18px 18px;
+  cursor: grab;
+  font-size: 14px;
+}
+.outline-canvas ul { position: relative; margin-left: 24px; }
+.outline-canvas li { position: relative; display: flex; align-items: center; padding: 6px 0 6px 24px; }
+.outline-canvas ul::before, .outline-canvas li::before, .outline-canvas li::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 24px;
+  left: 0;
+  border-top: 1px solid hsl(var(--primary));
+  opacity: .45;
+}
+.outline-canvas ul::before { left: -24px; }
+.outline-canvas li::after { top: 0; bottom: 0; width: 0; border: 0; border-left: 1px solid hsl(var(--primary)); }
+.outline-canvas li:first-child::after { top: 50%; }
+.outline-canvas li:last-child::after { bottom: 50%; }

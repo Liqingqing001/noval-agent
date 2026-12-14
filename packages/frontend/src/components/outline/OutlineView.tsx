@@ -1,3 +1,4 @@
+import { OutlineTree } from './OutlineTree';
 import { useState, useMemo } from 'react';
 import { FileText, GitBranch, Pencil, X, Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -9,7 +10,7 @@ import { PlotCardEditor } from './PlotCardEditor';
 import type { PlotCard as PlotCardType } from '@/types';
 import '@/styles/outline-mobile.css';
 
-type ViewMode = 'chapters' | 'foreshadowing';
+type ViewMode = 'tree' | 'chapters' | 'foreshadowing';
 
 export function OutlineView() {
   const [viewMode, setViewMode] = useState<ViewMode>('chapters');
@@ -17,6 +18,7 @@ export function OutlineView() {
   const [editingCard, setEditingCard] = useState<PlotCardType | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [createType, setCreateType] = useState<'volume' | 'chapter'>('chapter');
+  const [targetVolume, setTargetVolume] = useState("");
   const [editingNovelInfo, setEditingNovelInfo] = useState(false);
   const [editGenre, setEditGenre] = useState('');
   const [editSummary, setEditSummary] = useState('');
@@ -46,7 +48,8 @@ export function OutlineView() {
     );
   }
 
-  const handleCreateCard = () => {
+  const handleCreateCard = (id?: string) => {
+    setTargetVolume(id || '');
     setCreateType('chapter');
     setIsCreating(true);
     setEditingCard(null);
@@ -188,6 +191,7 @@ export function OutlineView() {
               <FileText className="h-3.5 w-3.5 mr-1" />
               章节大纲
             </TabsTrigger>
+            <TabsTrigger value="tree" className="px-2 text-xs">树状图</TabsTrigger>
             <TabsTrigger value="foreshadowing" className="px-3 text-xs">
               <GitBranch className="h-3.5 w-3.5 mr-1" />
               伏笔管理
@@ -201,11 +205,12 @@ export function OutlineView() {
         {viewMode === 'chapters' && (
           <ChapterOutline
             onEditCard={setEditingCard}
-            onCreateCard={handleCreateCard}
+            onCreateCard={() => handleCreateCard()}
             onCreateVolume={handleCreateVolume}
             onEditVolume={handleEditVolume}
           />
         )}
+        {viewMode === 'tree' && <OutlineTree key={currentNovelId} novelId={currentNovelId} title={currentNovel?.title || '未命名小说'} edit={setEditingCard} create={handleCreateCard} volume={handleCreateVolume} />}
         {viewMode === 'foreshadowing' && <ForeshadowingPanel />}
       </div>
 
@@ -213,6 +218,7 @@ export function OutlineView() {
       <PlotCardEditor
         card={isCreating ? null : editingCard}
         defaultType={createType}
+        defaultVolumeId={targetVolume}
         open={!!editingCard || isCreating}
         onOpenChange={(open) => {
           if (!open) handleCloseEditor();

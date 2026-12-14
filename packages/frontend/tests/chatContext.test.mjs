@@ -207,3 +207,24 @@ test('an oversized named target cannot be replaced by a smaller unrelated record
   assert.match(buildChatContext({ ...base(), request: '优化人物《林夏》的背景', characters: people, inputTokenBudget: 2000 }).blockedReason, /明确指定的资料“林夏”/);
   assert.match(buildChatContext({ ...base(), request: '优化《小夏》的背景', characters: people, inputTokenBudget: 2000 }).blockedReason, /明确指定的资料“林夏”/);
 });
+
+test('book Markdown modules preserve plain text and only inject enabled task instructions', async () => {
+  const { readFiles, saveFiles, promptFile, suggestFile } = await import('../src/lib/bookPrompts.ts');
+  const files = readFiles('旧规则：留白');
+  files.push(promptFile('STYLE-a.md', '雨夜', '对白用短句', '正文', '对白'));
+  files.push(promptFile('STYLE-b.md', '重逢', '用物件表现感情', '正文', '感情'));
+  files.push({ ...promptFile('hidden.md', '禁用', '不能发送'), enabled: false });
+  const agentPrompt = saveFiles(files);
+  assert.deepEqual(readFiles(agentPrompt), files);
+  const ask = request => payload(buildChatContext({ ...base(), novel: {...novel, agentPrompt}, request }));
+  const body = ask('按照大纲续写本章');
+  assert.match(body, /旧规则：留白/);
+  assert.match(body, /仅在对白场景应用/);
+  assert.match(body, /用物件表现感情/);
+  assert.doesNotMatch(body, /不能发送|markdown-v1|STYLE-a/);
+  assert.doesNotMatch(ask('帮我生成大纲'), /对白用短句/);
+  assert.doesNotMatch(ask('请检查正文'), /对白用短句/);
+  assert.equal(suggestFile('以后男主少说话'), 'CAST.md');
+  assert.equal(suggestFile('记住今天是初一'), 'MEMORY.md');
+  assert.equal(suggestFile('本次多写一点'), undefined);
+});

@@ -1,7 +1,9 @@
+import { PromptWorkspace } from './PromptWorkspace';
+import { suggestFile } from '@/lib/bookPrompts';
 import { memo, useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, useId } from 'react';
-import { Bot, Send, Sparkles, User, AlertCircle, Settings2, Check, Info, ReceiptText, RotateCcw, ArrowDown, Slash, Play } from 'lucide-react';
+import { Bot, Send, Sparkles, User, AlertCircle, Settings2, Info, ReceiptText, RotateCcw, ArrowDown, Slash, Play } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog } from '@/components/ui/dialog';
 import { useNovelStore } from '@/stores/novelStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -75,7 +77,7 @@ export function AgentPanel({ currentView: _currentView, onShowDemo }: AgentPanel
   const [contextBlocked, setContextBlocked] = useState(false);
   const [budgetWarning, setBudgetWarning] = useState('');
   const [showPromptDialog, setShowPromptDialog] = useState(false);
-  const [promptText, setPromptText] = useState('');
+  const [suggestion, setSuggestion] = useState('');
   const promptScopeRef = useRef<{ novelId: string; namespace: string } | null>(null);
   const [slashCommandHint, setSlashCommandHint] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -90,7 +92,7 @@ export function AgentPanel({ currentView: _currentView, onShowDemo }: AgentPanel
 
   useEffect(() => () => generationRef.current?.abort(), [draftKey]);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; generationRef.current?.abort(); }; }, []);
-  useEffect(() => { setError(null); setContextBlocked(false); setBudgetWarning(''); setLastContext(undefined); setShowPromptDialog(false); }, [draftKey]);
+  useEffect(() => { setError(null); setContextBlocked(false); setBudgetWarning(''); setLastContext(undefined); setSuggestion(''); setShowPromptDialog(false); }, [draftKey]);
   const allSessions = useNovelStore((state) => state.sessions);
   const addSession = useNovelStore((state) => state.addSession);
   const updateSession = useNovelStore((state) => state.updateSession);
@@ -332,7 +334,7 @@ export function AgentPanel({ currentView: _currentView, onShowDemo }: AgentPanel
       }
       case 'prompt':
         promptScopeRef.current = { novelId: currentNovelId, namespace };
-        setPromptText(novel.agentPrompt || ''); setShowPromptDialog(true);
+        setShowPromptDialog(true);
         result = '已打开本书自定义提示词，保存后影响后续对话。';
         break;
       case 'stop': {
@@ -515,7 +517,11 @@ export function AgentPanel({ currentView: _currentView, onShowDemo }: AgentPanel
         agentType: activeAgent,
         onProgress: (phase) => {
           if (visible()) {
-            if (!inputCleared) { clearInputDraft(); inputCleared = true; }
+            if (!inputCleared) {
+              if (!retry && !content && suggestFile(sentDraft)) setSuggestion(sentDraft.trim());
+              clearInputDraft();
+              inputCleared = true;
+            }
             setGenerationPhase(phase);
           }
         },
@@ -633,7 +639,6 @@ export function AgentPanel({ currentView: _currentView, onShowDemo }: AgentPanel
           className={`h-7 w-7 rounded-lg ${currentNovel?.agentPrompt ? 'text-primary hover:bg-primary/10' : 'text-muted-foreground hover:bg-muted'}`}
           onClick={() => {
             if (currentNovelId) promptScopeRef.current = { novelId: currentNovelId, namespace };
-            setPromptText(currentNovel?.agentPrompt || '');
             setShowPromptDialog(true);
           }}
           disabled={!currentNovelId}
@@ -695,6 +700,9 @@ export function AgentPanel({ currentView: _currentView, onShowDemo }: AgentPanel
           <p>有效历史 {contextPreview.summary.historyIncluded} 条{contextPreview.summary.historyOmitted ? ` · 未带入 ${contextPreview.summary.historyOmitted} 条` : ''}；完整记录仍保留。</p>
           {activeSession?.contextHistoryLimit === 8 && <p>已启用精简历史（/compact）。<button type="button" disabled={isLoading} className="ml-2 text-primary underline disabled:opacity-50" onClick={() => updateSession(activeSession.id, { contextHistoryLimit: undefined })}>恢复常规上下文</button></p>}
           {[...contextPreview.summary.warnings, ...contextPreview.summary.omitted].map((value, index) => <p key={index}>{value}</p>)}
+          {"messages" in contextPreview && contextPreview.messages && <details><summary className="cursor-pointer">查看本次完整提示词</summary>
+            {contextPreview.messages.map((m, i) => <pre key={i} className="my-2 whitespace-pre-wrap break-words font-sans">{m.role} · {m.content}</pre>)}
+          </details>}
           {contextPreview.blockedReason && <p className="text-amber-800 dark:text-amber-200">{contextPreview.blockedReason}</p>}
           <p>未输入新需求时显示最近一次请求范围。用量为文本估算，实际以调用记录为准；发送前会读取刚保存的正文。</p>
         </div>
@@ -819,20 +827,24 @@ export function AgentPanel({ currentView: _currentView, onShowDemo }: AgentPanel
         </div>
       )}
 
+      {suggestion && <div className="flex items-center gap-2 border-t bg-primary/5 px-3 py-2 text-xs">
+        <span className="flex-1">检测到长期要求，是否记入本书？</span>
+        <Button size="sm" variant="outline" onClick={() => {
+          promptScopeRef.current = { novelId: currentNovelId, namespace }; setShowPromptDialog(true);
+        }}>审阅建议</Button>
+        <button onClick={() => setSuggestion('')}>忽略</button>
+      </div>}
       <Dialog open={showPromptDialog} onOpenChange={setShowPromptDialog}>
-        <DialogContent className="max-h-[85dvh] max-w-[calc(100vw-24px)] overflow-y-auto sm:max-w-md">
-          <DialogHeader><DialogTitle>自定义 Agent 提示词</DialogTitle><DialogDescription>为本书设置风格、人物与篇幅要求，每次对话携带一次；本次明确提出的要求优先。</DialogDescription></DialogHeader>
-          <textarea aria-label="本书 Agent 提示词" value={promptText} onChange={event => setPromptText(event.target.value)}
-            placeholder="例如：每章约2000字，保持轻松幽默的文风" rows={7}
-            className="w-full min-w-0 resize-y rounded-lg border bg-muted px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary" />
-          <DialogFooter><Button variant="outline" onClick={() => setShowPromptDialog(false)}>取消</Button><Button onClick={() => {
+        {showPromptDialog && currentNovel && <PromptWorkspace raw={currentNovel.agentPrompt} request={input} suggestion={suggestion}
+          close={() => setShowPromptDialog(false)} save={agentPrompt => {
             const scope = promptScopeRef.current;
-            if (!scope || useNovelStore.getState().currentNovelId !== scope.novelId || chatDraftNamespace(useAuthStore.getState().user?.id) !== scope.namespace) {
+            const latest = useNovelStore.getState();
+            if (!scope || latest.currentNovelId !== scope.novelId || chatDraftNamespace(useAuthStore.getState().user?.id) !== scope.namespace ||
+              latest.getCurrentNovel()?.agentPrompt !== currentNovel.agentPrompt) {
               setShowPromptDialog(false); setError('作品或账号已切换，请重新打开本书提示词。'); return;
             }
-            updateNovel(scope.novelId, { agentPrompt: promptText.trim() || undefined }); setShowPromptDialog(false);
-          }}><Check className="mr-1 h-3 w-3" />保存</Button></DialogFooter>
-        </DialogContent>
+            updateNovel(scope.novelId, { agentPrompt }); setSuggestion(''); setShowPromptDialog(false);
+          }} />}
       </Dialog>
 
       {/* Input */}

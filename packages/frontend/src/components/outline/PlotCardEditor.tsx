@@ -103,7 +103,7 @@ export function PlotCardEditor({
         sequence = volumes.length;
       } else {
         const volumeChapters = plotCards.filter(c => c.type === 'chapter' && (c.volumeId || '') === volumeId);
-        sequence = volumeChapters.length;
+        sequence = Math.max(-1, ...volumeChapters.map(c => c.sequence)) + 1;
       }
     }
 
