@@ -4,6 +4,8 @@
 
 **[体验在线演示](https://liqingqing001.github.io/noval-agent/)** · [本地运行](#本地运行完整版) · [功能说明](#可以做什么) · [文档导航](#文档导航)
 
+[Windows Pro 试写助手（独立实验版）](tools/pro-trial/README.md) · [下载 ZIP](https://github.com/Liqingqing001/noval-agent/raw/refs/heads/work/tools/pro-trial/NovelAgent-Pro-Trial-0.1.zip)
+
 ![NovelAgent 当前界面：绿色书架、章节目录、正文编辑区与 AI 创作助手](docs/images/novel-workspace.png)
 
 ## 可以做什么
